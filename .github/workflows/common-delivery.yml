@@ -169,3 +169,33 @@ jobs:
           name: last-sent-${{ env.ARTIFACT_SCOPE }}
           path: last_sent.txt
           if-no-files-found: error
+
+  # One-shot alert to the developer chat when the delivery pipeline fails.
+  # Plain text: no MarkdownV2 escaping is needed for workflow/run metadata.
+  failure-alert:
+    name: Alert dev chat about delivery failure
+    needs: notify
+    if: needs.notify.result == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Send failure alert to dev chat
+        env:
+          DEV_BOT_TOKEN: ${{ secrets.DEV_BOT_TOKEN }}
+          DEV_CHAT_ID: ${{ secrets.DEV_CHAT_ID }}
+          WORKFLOW_NAME: ${{ github.workflow }}
+          SCOPE: ${{ inputs.scope }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+
+          text="TWIR delivery pipeline failed.
+          Workflow: $WORKFLOW_NAME
+          Scope: $SCOPE
+          Run: $RUN_URL"
+          payload="$(jq -n --arg chat_id "$DEV_CHAT_ID" --arg text "$text" \
+            '{chat_id: $chat_id, text: $text, disable_web_page_preview: true}')"
+          curl --fail --silent --show-error --max-time 20 \
+            -H 'Content-Type: application/json' \
+            -d "$payload" \
+            "https://api.telegram.org/bot${DEV_BOT_TOKEN}/sendMessage" > /dev/null

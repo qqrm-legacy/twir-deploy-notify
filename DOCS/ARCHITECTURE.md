@@ -34,6 +34,7 @@ The crate turns "This Week in Rust" Markdown into Telegram posts.
 2. The sender sleeps for `TELEGRAM_DELAY_MS` (currently one second) between posts to avoid spamming Telegram.
 3. Developer deliveries are not pinned; once the final acknowledgement is observed the CLI records the exact acknowledgement count and only proceeds when it matches the number of posts prepared for delivery.
 4. Production credentials are fetched only after the developer delivery succeeds with a full set of acknowledgements. The exact same posts are then sent to the production chat with the same acknowledgement-and-delay semantics. If any send fails or the acknowledgements do not cover every post, the pipeline aborts before touching the production chat.
+5. When a delivery job fails, a dedicated `failure-alert` job in `common-delivery.yml` sends a one-shot plain-text message to the developer chat naming the failed workflow, the delivery scope, and a link to the failed run. The alert uses only the developer bot credentials, so it still fires when production delivery never started.
 
 ## Release Binary Contract
 
