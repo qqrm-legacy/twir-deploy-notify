@@ -8,10 +8,12 @@ on: # zizmor: ignore[dangerous-triggers]
     types: [completed]
 
 # Metadata only: never check out PR code or consume its artifacts here.
+# actions: write is needed to dispatch the Release Binary workflow after a merge.
 permissions:
   contents: write
   pull-requests: write
   checks: read
+  actions: write
 
 concurrency:
   group: dependabot-automerge-${{ github.event.workflow_run.head_branch }}
@@ -24,7 +26,7 @@ jobs:
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Enable native auto-merge for the checked Dependabot commit
         env:
@@ -52,3 +54,26 @@ jobs:
           # Native protection enforces checks and an up-to-date branch, without reviews.
           gh pr merge "$pr" --repo "$REPO" --auto --squash \
             --match-head-commit "$CHECKED_SHA"
+
+          # A merge performed with GITHUB_TOKEN does not trigger push workflows,
+          # so the Release Binary workflow never sees automerged commits.
+          # Wait for the merge, then dispatch the build for the exact commit.
+          merge_sha=""
+          for _ in $(seq 1 24); do
+            sleep 10
+            state="$(gh pr view "$pr" --repo "$REPO" --json state --jq .state)"
+            if [[ "$state" == "MERGED" ]]; then
+              merge_sha="$(gh pr view "$pr" --repo "$REPO" --json mergeCommit --jq .mergeCommit.oid)"
+              break
+            fi
+            if [[ "$state" != "OPEN" ]]; then
+              echo "::error::PR #$pr is $state without merging; not dispatching a release build." >&2
+              exit 1
+            fi
+          done
+          if [[ ! "$merge_sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::PR #$pr did not merge within 4 minutes; release binary for the new main commit is missing." >&2
+            exit 1
+          fi
+          echo "Merged as $merge_sha; dispatching Release Binary."
+          gh workflow run release.yml --repo "$REPO" --ref main -f expected_sha="$merge_sha"
