@@ -53,8 +53,12 @@ closed without leaving a binary in the workspace. It never falls back to an
 older release. Because the gate uses the exact checked-out SHA, the release
 workflow publishes on every push to `main` (including documentation-only
 commits), and manual dispatch accepts an optional `expected_sha` that must
-match the dispatched commit when supplied. A checkout whose commit was never
-published on `main` cannot find a matching release and is therefore rejected.
+match the dispatched commit when supplied. Merges performed by the Dependabot
+Automerge workflow use `GITHUB_TOKEN`, whose events do not trigger push
+workflows, so that workflow waits for its auto-merge to land and dispatches
+`Release Binary` with the merge commit as `expected_sha`. A checkout whose
+commit was never published on `main` cannot find a matching release and is
+therefore rejected.
 
 Immutable per-commit assets would remove the transient inconsistency, but every
 consumer would have to know the exact release to fetch and storage would grow
