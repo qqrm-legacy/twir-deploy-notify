@@ -8,6 +8,14 @@ def commit(sha="head", author="dependabot[bot]", verified=True):
             "commit": {"verification": {"verified": verified}}}
 
 
+def base_merge(sha="merge", author="qqrm", verified=True, committer="web-flow",
+               parents=2):
+    return {"sha": sha, "author": {"login": author},
+            "committer": {"login": committer},
+            "parents": [{"sha": parent} for parent in range(parents)],
+            "commit": {"verification": {"verified": verified}}}
+
+
 class PolicyTests(unittest.TestCase):
     def test_signed_bot_batch_needs_no_version_metadata_or_review(self):
         self.assertTrue(verified_bot_commits([commit("first"), commit()], "head"))
@@ -29,6 +37,25 @@ class PolicyTests(unittest.TestCase):
             with self.subTest(verified=verified):
                 self.assertFalse(verified_bot_commits(
                     [commit("first", verified=verified), commit()], "head"))
+
+    def test_github_signed_base_merge_keeps_batch_eligible(self):
+        self.assertTrue(verified_bot_commits(
+            [commit("first"), base_merge("merge"), commit()], "head"))
+
+    def test_base_merge_must_be_signed(self):
+        self.assertFalse(verified_bot_commits(
+            [commit("first"), base_merge("merge", verified=False), commit()],
+            "head"))
+
+    def test_nonmerge_human_commit_fails_closed(self):
+        self.assertFalse(verified_bot_commits(
+            [commit("first"), base_merge("commit", parents=1), commit()],
+            "head"))
+
+    def test_merge_with_non_web_flow_committer_fails_closed(self):
+        self.assertFalse(verified_bot_commits(
+            [commit("first"), base_merge("merge", committer="qqrm"), commit()],
+            "head"))
 
     def test_missing_provenance_fails_closed(self):
         for incomplete in [{}, {"author": None},
