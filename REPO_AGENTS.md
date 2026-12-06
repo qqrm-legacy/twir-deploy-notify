@@ -60,3 +60,15 @@ After making changes, ensure all of the following succeed:
 * Review **`DOCS/ARCHITECTURE.md`** and ensure your changes align with the documented design.
 * Follow the guidelines in **`DOCS/PARSING.md`**, especially relying on existing crates for Markdown processing rather than custom parsing.
 * Remove or feature‑gate any unused functions or dead code.
+
+## Delivery State Branch (Git as State Store)
+
+- The `delivery-state` branch is a small append-only state store, not code: the
+  delivery workflows checkpoint `production.json` there after each send via
+  `.github/scripts/delivery_state.py`, one `Checkpoint delivery progress`
+  commit per checkpoint; commit history is the delivery audit log.
+- Never merge `delivery-state` into `main` (or vice versa), never commit code
+  to it, and never rewrite its history.
+- Never add branch protection to `delivery-state`: required checks or review
+  rules would block the checkpoint pushes from GitHub Actions and break
+  delivery.
